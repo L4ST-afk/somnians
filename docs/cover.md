@@ -74,3 +74,27 @@ PF频凡胡涂体不是原创字形，是**在日文手写 crayon 字体上增�
 1. **能否商用**——出图发布即商用分发。
 2. **能否修改**——标题字常要做字形取舍，改之前确认授权允许。
 3. **能否嵌入**——若将来要把字体打进 CLI 或网页，这一条单独确认，多数「免费商用」字体恰恰卡在这里。
+
+## 右下题诗《蝶花铭》
+
+题图右下小楷六句，正文不重复收录（图里已有），此处存原文与英译，供再版、出图与引用时对齐：
+
+> 蝶栖花上，梦觉半分；
+> 花恋蝶处，徘虚徊实。
+> 于半态边界，构筑自治演化机制，
+> 是故梦不沉陷，醒不僵滞，
+> 而在朦胧罅隙间，生息迭代。
+
+### 英译跋文（与题铭对照，⛔ 不进正文）
+
+> The butterfly settles on the flower; the dream wakes to half.
+> Where the flower cleaves to the butterfly, it hovers between empty and full.
+> On that half-state boundary an autonomous mechanism is built —
+> so the dream does not sink, nor the waking stiffen,
+> but between the blurred seams, it lives and iterates.
+
+### 三处用字的边界
+
+- 「半」与拉丁名里 `Viola` 的 `o` 都点三色堇花心的暖黄：一处是名字，一处是名字的音，同色不同层，⛔ 不再往别处复用这个点。
+- 铭文只谈「半态」与「迭代」，不谈庄周梦蝶的来源真伪——工具只比正文，不看 provenance，这一点与 README §名字 一节同口径。
+- 铭文压在亮部用深墨、暗部用暖象牙，两档都要过出图前的对比度检查。

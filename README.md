@@ -6,7 +6,7 @@
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 
-[English](README.md) · [中文](README.zh-CN.md)
+[中文](README.zh-CN.md) · English
 
 <img src="docs/cover.jpg" alt="蝶花半梦 · Viola Somnians — a pansy with butterflies, watercolour on torn paper" width="720">
 
