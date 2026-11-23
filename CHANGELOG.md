@@ -2,6 +2,14 @@
 
 `[English](CHANGELOG.md) · [中文](CHANGELOG.zh-CN.md)`
 
+## Unreleased · CI gate (2026-11-23)
+
+CI review (GitHub Copilot CLI, read-only): 1 high / 1 medium / 2 low, adopted below. Pipeline only, no package behaviour changes:
+
+- **Fixed (high)**: `release.yml` used the floating `release/v1` tag for publishing; if that tag moved or the action were compromised, the `id-token: write` grant would let it publish a malicious package under this project's name. It is now pinned to a commit SHA (version kept in a comment), and `upload-artifact` / `download-artifact` are pinned too.
+- **Added (medium)**: workflow-level `permissions: contents: read` in `selfcheck.yml`, and the `build` job in `release.yml` tightened to read-only (`publish` keeps `id-token: write`, which Trusted Publishing requires).
+- **Added (low)**: timeouts (25 min for `check`, 20 min for `build`) and `concurrency` so superseded matrix runs are cancelled.
+
 ## 0.1.8 — 2026-11-23
 
 External code review (GitHub Copilot CLI, read-only), 1 high / 3 medium, all fixed:

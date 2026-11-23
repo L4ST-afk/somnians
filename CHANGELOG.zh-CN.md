@@ -2,6 +2,14 @@
 
 `[English](CHANGELOG.md) · [中文](CHANGELOG.zh-CN.md)`
 
+## 未发布 · CI 门禁（2026-11-23）
+
+CI 审查（GitHub Copilot CLI 只读模式）1 高 1 中 2 低，采纳如下（只动流水线，不动包行为）：
+
+- **修（高）**：`release.yml` 的发布 action 原用浮动的 `release/v1`，一旦该 tag 被移动或 action 被攻陷，配合 `id-token: write` 就能以本项目名义发布恶意包。现 pin 到 commit SHA（注释留 `# release/v1`）；`upload-artifact` / `download-artifact` 同样 pin。
+- **加（中）**：`selfcheck.yml` 工作流级 `permissions: contents: read`；`release.yml` 的 `build` job 也收口为只读（`publish` 保留 `id-token: write`，那是 Trusted Publishing 必需的）。
+- **加（低）**：`check` job 限时 25 分钟、`build` job 20 分钟；`selfcheck.yml` 加 `concurrency`，同分支连推时取消旧矩阵。
+
 ## 0.1.8（2026-11-23）
 
 外部代码审查（GitHub Copilot CLI 只读模式）1 高 3 中，全部修：
