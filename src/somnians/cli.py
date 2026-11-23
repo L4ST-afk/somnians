@@ -160,14 +160,24 @@ def _pairs_exact(live):
             yield i, j
 
 
+SHORT_MAX = 8        # 归一化后不超这个长度的记录，倒排配对不可靠，改穷举
+
+
 def _pairs_indexed(live, cap=500):
     """3-gram 倒排缩候选：只产生「至少共用一个 3-gram」的配对，判分仍走 similarity()。
     cap 是高频道闸：posting 长度超过 cap 的 gram 不作为配对来源（多条目共有的通用写法）。
     ⛔ cap 被触发就会漏配——所以默认给到 500（真库 3201 条最大 posting 362，实际零跳过），
        并在跳过时打印告警，让人知道该用 --exact 复核。"""
     idx = {}
+    shorts = []
     for k, r in enumerate(live):
-        for g in _grams(norm(r["text"])):
+        t = norm(r["text"])
+        if len(t) <= SHORT_MAX:
+            # 短文本很可能一个 3-gram 都不共用（"abcd" / "axcd" 就一个都不共用），
+            # 走倒排必然漏配，单独记下来做穷举配对（2026-11-23 补）
+            shorts.append(k)
+            continue
+        for g in _grams(t):
             idx.setdefault(g, []).append(k)
     skipped = [g for g, ks in idx.items() if len(ks) > cap]
     if skipped:
@@ -186,6 +196,17 @@ def _pairs_indexed(live, cap=500):
                     continue
                 seen.add(key)
                 yield ia, ib
+    n_total = len(live)
+    for i in shorts:
+        for j in range(n_total):
+            if i == j:
+                continue
+            lo, hi = (i, j) if i < j else (j, i)
+            key = lo * n_total + hi
+            if key in seen:
+                continue
+            seen.add(key)
+            yield lo, hi
 
 
 def match(a, b, thresh):
@@ -474,6 +495,13 @@ def cmd_apply(args):
         _safe_print(t("apply.batch_reused", batch=batch), file=sys.stderr)
         return 2
 
+    # 上一轮可能停在「文件换了、库没提」：日志还在就说明这次 apply 的收尾没做完。
+    # 此时继续跑会覆盖 .bak 与日志，已软删的记录又被跳过，最后「成功」却没有审计行。
+    jpath = _journal_path(args.records, batch)
+    if os.path.exists(jpath):
+        _safe_print(t("apply.pending_journal", jpath=jpath), file=sys.stderr)
+        return 5
+
     recs, err = _load_jsonl(args.records, ("id", "text"))
     if err:
         _safe_print(err, file=sys.stderr)
@@ -526,7 +554,6 @@ def cmd_apply(args):
     # ③ 写日志（崩溃恢复的唯一依据）：文件换了/库没提，靠它补齐。
     #    日志带改动前/后的文件指纹：recover 只比指纹，不看 is_deleted
     #    （那条记录在本次操作之前可能已经被软删过，按标记判会读错）。
-    jpath = _journal_path(args.records, batch)
     with open(jpath, "w", encoding="utf-8") as f:
         json.dump({"batch": batch, "db": os.path.abspath(args.db),
                    "pre_sha": digest, "post_sha": post_sha,
@@ -680,10 +707,18 @@ def cmd_rollback(args):
 
     try:
         con.execute("BEGIN")
-        rows = con.execute(
-            "SELECT entry_id, undo_json, batch FROM audit_change "
-            "WHERE op='soft_delete' AND batch=?",
+        raw_rows = con.execute(
+            "SELECT entry_id, undo_json, batch, rowid FROM audit_change "
+            "WHERE op='soft_delete' AND batch=? ORDER BY rowid",
             (args.batch,)).fetchall()
+        # 同一条记录在同一批次里被并到不同 keeper 时会有多行 undo；
+        # 只有最早那行写的是「批次之前」的状态，依次覆盖会停在中间态（2026-11-23 补）
+        rows, seen_ids = [], set()
+        for entry_id, undo_json, b, _rid in raw_rows:
+            if entry_id in seen_ids:
+                continue
+            seen_ids.add(entry_id)
+            rows.append((entry_id, undo_json, b))
         if not rows:
             con.rollback()
             con.close()

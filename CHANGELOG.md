@@ -2,6 +2,15 @@
 
 `[English](CHANGELOG.md) · [中文](CHANGELOG.zh-CN.md)`
 
+## 0.1.8 — 2026-11-23
+
+External code review (GitHub Copilot CLI, read-only), 1 high / 3 medium, all fixed:
+
+- **`apply` refuses to run over an unfinished journal**: a previous run that died between the rename and the commit left its journal behind; a retry used to overwrite `.bak`/journal, skip the already soft-deleted rows and exit 0 with no audit row. It now stops with exit code 5 and points at `recover`.
+- **Indexed scan no longer misses short texts**: two short strings can be similar without sharing a single 3-gram (`abcd` / `axcd` scores 0.75 yet shares nothing), so they were silently absent from candidates. Records normalised to at most 8 characters are now paired exhaustively.
+- **`rollback` takes the earliest undo per entry**: one record merged into different keepers in the same batch gets several undo rows; restoring them in row order could land on an intermediate state. Rows are now ordered and deduplicated, keeping the state from before the batch.
+- **`publish` only runs on tags**: `workflow_dispatch` had no ref guard, so a manual run from any branch would build and upload that branch to PyPI. The publish job now requires `refs/tags/v`.
+
 ## 0.1.7 — 2026-11-19
 
 - **A batch that already has audit rows cannot be reused**: `apply` refuses up front (exit code 2) when the batch already carries a `soft_delete` or `rollback` row, before any backup or staging file is created, so a retried or duplicate run cannot append a second soft-delete trail that would double-count on rollback.

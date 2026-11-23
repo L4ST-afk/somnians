@@ -71,6 +71,7 @@ CATALOG = {
         "apply.fault_j": "⚠ Fault injected after_journal: journal written, file untouched, "
                          "database not committed",
         "apply.batch_reused": "⛔ Batch {batch} already has apply or rollback audit rows; refusing reuse",
+        "apply.pending_journal": "⛔ Journal {jpath} is still there: the previous apply never finished. Run `recover` first, then retry",
         "apply.fault_r": "⚠ Fault injected after_replace: file replaced, database rolled back; "
                          "run `somnians recover` to close the gap",
         "apply.db_fail": "⛔ Database write failed; transaction rolled back, original file untouched "
@@ -168,6 +169,7 @@ CATALOG = {
         "apply.backup_ok": "备份自检：{bak} sha256={sha}… 读回一致 ✓",
         "apply.fault_j": "⚠ 故障注入 after_journal：日志已写、文件未换、库未提交",
         "apply.batch_reused": "⛔ 批次 {batch} 已有 apply 或 rollback 审计记录，拒绝重用",
+        "apply.pending_journal": "⛔ 日志 {jpath} 还在：上一轮 apply 没收尾。先跑 `recover`，再重试这一批",
         "apply.fault_r": "⚠ 故障注入 after_replace：文件已换、库回滚；请 somnians recover 补齐",
         "apply.db_fail": "⛔ 写库失败，已回滚事务；原文件未动（暂存件已删）",
         "apply.batch": "批次 {batch}：软删 {n} 条，跳过 {skipped} 组",
@@ -249,6 +251,7 @@ CATALOG = {
         "apply.backup_ok": "備份自檢：{bak} sha256={sha}… 讀回一致 ✓",
         "apply.fault_j": "⚠ 故障注入 after_journal：日誌已寫、檔案未換、庫未提交",
         "apply.batch_reused": "⛔ 批次 {batch} 已有 apply 或 rollback 審計記錄，拒絕重用",
+        "apply.pending_journal": "⛔ 日誌 {jpath} 還在：上一輪 apply 沒收尾。先跑 `recover`，再重試這一批",
         "apply.fault_r": "⚠ 故障注入 after_replace：檔案已換、庫回滾；請 somnians recover 補齊",
         "apply.db_fail": "⛔ 寫庫失敗，已回滾交易；原檔案未動（暫存件已刪）",
         "apply.batch": "批次 {batch}：軟刪 {n} 條，跳過 {skipped} 組",

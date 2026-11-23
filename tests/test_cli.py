@@ -208,6 +208,37 @@ class CliBehaviorTests(unittest.TestCase):
             self.assertFalse(Path(str(records) + ".bak-reuse").exists())
             self.assertFalse(Path(str(records) + ".tmp-reuse").exists())
 
+    def test_indexed_pairs_cover_short_texts_without_shared_gram(self):
+        # "abcd" 与 "axcd" 序列相似度 0.75，但一个 3-gram 都不共用（2026-11-23 补）
+        live = [{"id": "a", "text": "abcd"}, {"id": "b", "text": "axcd"}]
+        pairs = set(cli._pairs_exact(live))
+        self.assertIn((0, 1), pairs)
+        self.assertEqual(set(cli._pairs_indexed(live)), pairs)
+        self.assertIsNotNone(cli.match(live[0]["text"], live[1]["text"], 0.62))
+
+    def test_apply_refuses_when_journal_from_previous_run_remains(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            records = root / "records.jsonl"
+            self.write_records(records, [
+                {"id": "keeper", "text": "Keeper", "is_deleted": False},
+                {"id": "drop", "text": "Drop", "is_deleted": False},
+            ])
+            decisions = root / "decisions.jsonl"
+            decisions.write_text(json.dumps({
+                "group": "G01", "keeper": "keeper", "drop": "drop",
+                "score": 0.9, "verdict": "并",
+            }) + "\n", encoding="utf-8")
+            journal = root / "records.jsonl.journal-halfway"
+            journal.write_text("{}", encoding="utf-8")
+            result = cli.cmd_apply(Namespace(
+                records=str(records), decisions=str(decisions),
+                db=str(root / "audit.db"), batch="halfway",
+            ))
+            self.assertEqual(result, 5)
+            self.assertTrue(journal.exists())
+            self.assertFalse(Path(str(records) + ".bak-halfway").exists())
+
     def test_apply_after_journal_removes_staged_file(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
