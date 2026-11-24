@@ -1,60 +1,60 @@
-# somnians · 蝶花半梦
+# 蝶花半梦 · 贡献规范
 
-Contributing rules. The repo is small, so there are only a few — but two come before everything else: **identifiers stay ASCII, Chinese lives only in human-facing copy**, and **every document exists in two languages; change one, change the other in the same commit**.
+`中文 · [English](CONTRIBUTING.en.md)`
 
-`[English](CONTRIBUTING.md) · [中文](CONTRIBUTING.zh-CN.md)`
+这个仓库小，规矩也少，但有两条必须先说清：**标识层一律 ASCII，中文只出现在人类可见的文案层**；**每份文档都有中英两版，改一版必须同改另一版**。
 
-## The name has three layers
+## 名字分三层
 
-| Layer | What to use | Where it may appear |
+| 层 | 用哪个 | 允许出现在 |
 |---|---|---|
-| Chinese name | 蝶花半梦 | titles, docs, conversation |
-| Latin name | *Viola Somnians* | titles, docs |
-| Identifier | `somnians` | directories, package, commands, variables, URLs |
+| 中文雅名 | 蝶花半梦 | 标题、文档、口头 |
+| 拉丁名 | *Viola Somnians* | 标题、文档 |
+| 标识 | `somnians` | 目录、包、命令、变量、URL |
 
-Read literally, 蝶花半梦 is *butterfly-flower, half-dream*: the butterfly takes the flower for the thing it loves; the half-dream is the stretch before waking. The criterion answers to the same image — two records close enough to merge, not yet beyond doubt, are a half-dream, and **a half-dream is not merged**. The name stays in the title so readers of other languages remember it. The image's second layer — 庄周梦蝶, writer versus written — stays deliberately unwired: the tool never reads provenance, so naming it would claim a capability that does not exist. The identifier layer carries no CJK at all: shell, CI and URLs break otherwise.
+"蝶花半梦"直译是 *butterfly-flower, half-dream*：蝶把花认作所爱，半梦是没醒透的那一段。机制里对应那条判据——两条记录像到可以并、还没到证据确凿，就是半梦；**半梦不并**。名字留在标题里，也让非中文读者看一眼就记住。这层意象的第二层——庄周梦蝶，写入者与被写入者——故意不接：本工具从不读来源，写进文档就等于宣称一个不存在的能力。标识层一个汉字都不能有，不然 shell、CI、URL 三处都会坏。
 
-## Naming table (check it before renaming anything)
+## 命名表（改名前先查这张）
 
-| Object | Rule | Current value |
+| 对象 | 规则 | 现值 |
 |---|---|---|
-| GitHub repo | lowercase; `-` between words, never `_` | `somnians` |
-| PyPI package | lowercase, no underscores, no spaces | `somnians` |
-| Python module | lowercase, single token, same as package | `somnians` (`src/somnians/`) |
-| CLI command | same as package | `somnians` |
-| Subcommands | verbs, lowercase, no hyphens | `demo` `scan` `adjudicate` `apply` `rollback` `recover` `selfcheck` |
-| Long flags | lowercase kebab, `--` prefix | `--brief-out` `--records` `--decisions` |
-| Env vars | uppercase, `SOMNIANS_` prefix | `SOMNIANS_DATA` `SOMNIANS_FAULT` |
-| Scripts | snake_case, `.py` suffix | `scripts/make_bench.py` |
-| Data and examples | lowercase kebab, `.jsonl` suffix | `public-cases.jsonl` `sample-records.jsonl` |
-| SQL tables and columns | snake_case; **never renamed once shipped** | `audit_merge(old_id, keeper_id, batch, jaccard, kind, created_at)` |
-| Batch id | free-form string label, supplied by the caller | examples keep `dream-YYYYMMDD` |
-| Exit codes | 0 ok / 2 missing groups / 3 precondition failed / 4 injected fault | see README |
+| GitHub 仓库 | 全小写；多词用 `-`，不用 `_` | `somnians` |
+| PyPI 包 | 全小写、无下划线、无空格 | `somnians` |
+| Python 模块 | 小写、单 token、与包名同名 | `somnians`（`src/somnians/`） |
+| CLI 命令 | 与包名同名 | `somnians` |
+| 子命令 | 动词、小写、无连字符 | `demo` `scan` `adjudicate` `apply` `rollback` `recover` `selfcheck` |
+| 长旗标 | 小写 kebab，`--` 前缀 | `--brief-out` `--records` `--decisions` |
+| 环境变量 | 大写，`SOMNIANS_` 前缀 | `SOMNIANS_DATA` `SOMNIANS_FAULT` |
+| 脚本 | snake_case，`.py` 后缀 | `scripts/make_bench.py` |
+| 数据与示例 | 小写 kebab，`.jsonl` 后缀 | `public-cases.jsonl` `sample-records.jsonl` |
+| SQL 表与列 | snake_case；落库后**永不改名** | `audit_merge(old_id, keeper_id, batch, jaccard, kind, created_at)` |
+| 批号 | 自由字符串标签，由调用方给 | 示例沿用 `dream-YYYYMMDD` |
+| 退出码 | 0 成功／2 有缺组／3 前置失败／4 故障注入 | 见 README |
 
-Four hard rules:
+四条硬规矩：
 
-1. **Table and column names never change after shipping.** The audit chain is accumulated evidence; renaming a column cuts rollback for every historical batch.
-2. **The batch-id prefix is not ours.** Upstream batches are labelled `dream-YYYYMMDD`, so examples keep that shape; when you point it at your own store, any label works as long as it is unique within the batch.
-3. **Keep the two languages in step.** English is canonical (`README.md`, `CONTRIBUTING.md`, `CHANGELOG.md`); the Chinese originals are the same names with `.zh-CN.md`. Change one side only and the other becomes a stale reading.
-4. **Runtime copy lives in three catalogs, and protocol values are never translated.** `src/somnians/i18n.py` carries `en` / `zh-Hans` / `zh-Hant`; add a key to all three in the same edit (`selfcheck` fails on any gap). Verdict values `并` / `不并` / `未判`, the `SELFCHECK_*` tokens, numbers, IDs, paths and exit codes stay byte-identical in every language: translating them breaks every store already written.
+1. **表名与列名落库后不改**。审计链是累积证据，改一次列名，历史批次的回滚就断了。
+2. **批号前缀不属于本项目**。上游记库里历史批次都叫 `dream-YYYYMMDD`，这里沿用；你接自己的库时叫什么都行，只要同批内唯一。
+3. **中英两版同改**。中文正本是 `README.md` / `CONTRIBUTING.md` / `CHANGELOG.md`，英文版是同名的 `.en.md`。只改一边，另一边就成了过期读数。
+4. **运行时文案三份目录同加，协议值永不翻译**。`src/somnians/i18n.py` 里 `en`／`zh-Hans`／`zh-Hant` 三份，加一条文案就在同一次编辑里补齐三份（缺一条 `selfcheck` 就报红）。判决值 `并`／`不并`／`未判`、`SELFCHECK_*` 令牌、数字、ID、路径、退出码在任何语言下都字节一致：翻了就等于把已经写好的库读坏。
 
-## Document conventions
+## 文档体例
 
-Four habits: **failure first, a four-character H1 label, a size budget, and decay signals**.
+四条：**反例优先、H1 带四字标签、有体量预算、留腐化信号**。
 
-- **H1 form**: `# <name> · <four-character label>`, e.g. `# 蝶花半梦 · 存量去重` / `# 蝶花半梦 · 贡献规范`. The label is shelf-readable only — not part of the package name, not indexed.
-- **Failure first**: before writing a rule, write the failure it exists to prevent — which version, what context was missing, what a redo would change. The README's closing section is where those failures live.
-- **Size budget**: `README.md` ≤ 260 lines, one `##` section ≤ 45 lines, `CONTRIBUTING.md` ≤ 120 lines. Over budget → push detail into `docs/` and leave one pointer line. ⛔ Never buy lines by deleting criterion sentences.
-- **Decay signals**: every major document ends with "when to come back and edit this". Without that section a document only becomes a tombstone.
+- **H1 形式**：`# <雅名> · <四字标签>`，如 `# 蝶花半梦 · 存量去重` / `# 蝶花半梦 · 贡献规范`。标签只作货架可读，⛔ 不进包名、⛔ 不建索引页。
+- **反例优先**：写一条规矩之前，先写它要避免的那次失败（哪一版、缺了什么、重来怎么改）。README 末尾「什么时候回来改这份文件」就是这些反例的存放处。
+- **体量预算**：`README.md` ≤ 260 行、单个二级节 ≤ 45 行，`CONTRIBUTING.md` ≤ 120 行。超了先下沉到 `docs/`，再在 README 留一行指针。⛔ 靠删判据句来压行数。
+- **腐化信号**：每份主要文档末尾列「出现什么迹象就回来改它」。没有这一节，文档只会越来越像墓志铭。
 
-## Before you commit
+## 提交前
 
 ```bash
-./somnians selfcheck          # expect SELFCHECK_PASS
+./somnians selfcheck          # 期望 SELFCHECK_PASS
 python3 scripts/make_bench.py --n 400 > /tmp/b.jsonl && ./somnians scan --in /tmp/b.jsonl --out /tmp/c.jsonl
 ```
 
-- A criterion change must come with its `selfcheck` case, or it did not happen (let the case go red first, then green).
-- New subcommand: verb name, one line in `--help`, and the README's seven-subcommand section plus the file tree in the same commit.
-- New dependency: this repo is zero-dependency by default; adding one means explaining why the standard library is not enough.
-- Copy changes: change the tone only, never numbers or thresholds, and update the Chinese side in the same commit.
+- 判据改动必须连带 `selfcheck` 的用例，否则等于没改（先让用例红，再让它绿）。
+- 新增子命令：名字用动词，`--help` 里加一行，README 的七子命令段与文件树同一提交里改。
+- 新增依赖：这里默认零依赖，加一个就要说清为什么标准库不够。
+- 改文案：只改语感，不同时改数字与阈值；中英两版同一提交里改。

@@ -1,85 +1,85 @@
-# Changelog
+# 蝶花半梦 · 变更记录
 
-`[English](CHANGELOG.md) · [中文](CHANGELOG.zh-CN.md)`
+`中文 · [English](CHANGELOG.en.md)`
 
-## Unreleased · CI gate (2026-11-23)
+## 未发布 · CI 门禁（2026-11-23）
 
-CI review (GitHub Copilot CLI, read-only): 1 high / 1 medium / 2 low, adopted below. Pipeline only, no package behaviour changes:
+CI 审查（GitHub Copilot CLI 只读模式）1 高 1 中 2 低，采纳如下（只动流水线，不动包行为）：
 
-- **Fixed (high)**: `release.yml` used the floating `release/v1` tag for publishing; if that tag moved or the action were compromised, the `id-token: write` grant would let it publish a malicious package under this project's name. It is now pinned to a commit SHA (version kept in a comment), and `upload-artifact` / `download-artifact` are pinned too.
-- **Added (medium)**: workflow-level `permissions: contents: read` in `selfcheck.yml`, and the `build` job in `release.yml` tightened to read-only (`publish` keeps `id-token: write`, which Trusted Publishing requires).
-- **Added (low)**: timeouts (25 min for `check`, 20 min for `build`) and `concurrency` so superseded matrix runs are cancelled.
+- **修（高）**：`release.yml` 的发布 action 原用浮动的 `release/v1`，一旦该 tag 被移动或 action 被攻陷，配合 `id-token: write` 就能以本项目名义发布恶意包。现 pin 到 commit SHA（注释留 `# release/v1`）；`upload-artifact` / `download-artifact` 同样 pin。
+- **加（中）**：`selfcheck.yml` 工作流级 `permissions: contents: read`；`release.yml` 的 `build` job 也收口为只读（`publish` 保留 `id-token: write`，那是 Trusted Publishing 必需的）。
+- **加（低）**：`check` job 限时 25 分钟、`build` job 20 分钟；`selfcheck.yml` 加 `concurrency`，同分支连推时取消旧矩阵。
 
-## 0.1.8 — 2026-11-23
+## 0.1.8（2026-11-23）
 
-External code review (GitHub Copilot CLI, read-only), 1 high / 3 medium, all fixed:
+外部代码审查（GitHub Copilot CLI 只读模式）1 高 3 中，全部修：
 
-- **`apply` refuses to run over an unfinished journal**: a previous run that died between the rename and the commit left its journal behind; a retry used to overwrite `.bak`/journal, skip the already soft-deleted rows and exit 0 with no audit row. It now stops with exit code 5 and points at `recover`.
-- **Indexed scan no longer misses short texts**: two short strings can be similar without sharing a single 3-gram (`abcd` / `axcd` scores 0.75 yet shares nothing), so they were silently absent from candidates. Records normalised to at most 8 characters are now paired exhaustively.
-- **`rollback` takes the earliest undo per entry**: one record merged into different keepers in the same batch gets several undo rows; restoring them in row order could land on an intermediate state. Rows are now ordered and deduplicated, keeping the state from before the batch.
-- **`publish` only runs on tags**: `workflow_dispatch` had no ref guard, so a manual run from any branch would build and upload that branch to PyPI. The publish job now requires `refs/tags/v`.
+- **`apply` 不再盖在没收尾的日志上重跑**：上一轮停在换名与提交之间，日志还在；重跑会覆盖 `.bak` 与日志、跳过已软删的记录、最后「成功」却没有审计行。现在直接以退出码 5 停下并指向 `recover`。
+- **倒排扫描不再漏短文本**：两条短文本可以一个 3-gram 都不共用却仍然相似（`abcd` / `axcd` 相似度 0.75），此前会静默缺席候选。归一化后不超过 8 字符的记录改为穷举配对。
+- **`rollback` 每条目取最早那份 undo**：同一条记录在同一批次里被并到不同 keeper 会有多行 undo，按行序覆盖会停在中间态。现在按 rowid 排序并去重，保留批次之前的状态。
+- **`publish` 只在 tag 上跑**：`workflow_dispatch` 原先没有 ref 条件，从任意分支手动触发会把该分支构建的包发到 PyPI。publish job 现已要求 `refs/tags/v`。
 
-## 0.1.7 — 2026-11-19
+## 0.1.7（2026-11-19）
 
-- **A batch that already has audit rows cannot be reused**: `apply` refuses up front (exit code 2) when the batch already carries a `soft_delete` or `rollback` row, before any backup or staging file is created, so a retried or duplicate run cannot append a second soft-delete trail that would double-count on rollback.
-- **`apply` persistence barrier completed**: the journal is flushed and fsynced before the record file is replaced; after the atomic rename the containing directory is fsynced. The directory-sync helper is shared with `rollback`.
-- **Adapter start failure falls back to an empty verdict**: a missing seat command, a permission error or another `OSError`/`SubprocessError` no longer propagates out of the worker thread; the group is left missing for retry instead of crashing the whole round.
-- **Rollback refuses a batch whose records are gone**: when an audit row points at an ID that is no longer in the records file, `rollback` stops, rolls back the transaction and exits 2 without writing a rollback row or deleting the merge audit.
-- **Batch names are path-validated**: a batch must match `[A-Za-z0-9][A-Za-z0-9._-]{0,127}` and must not contain `..`; slashes, backslashes and newlines are rejected up front, so a batch name cannot reach outside the records directory.
-- **Group IDs parse past three digits**: the verdict parser now accepts `G1000` and above (`\d+`); the two/three-digit limit silently misread large stores as undecided.
-- **Staging files are cleaned on every exit**: an `after_journal` fault removes the staged file, and `recover` discards any leftover `.tmp-<batch>` on each of its discard / already / backfill exits.
-- **Command-line arguments are bounded**: `--thresh` must be within 0–1; `--cap`, `--jobs`, `--retry` must be ≥1; `--timeout` must be >0. Invalid values fail argument parsing instead of reaching the store.
-- **Input JSONL is validated before use**: a malformed JSON line, a non-object line or a missing required field is reported with file and line number and rejected with exit code 2, instead of raising a raw traceback.
-- **Undo keeps the original `merged_into`**: a record that was already folded into an earlier keeper records that original affiliation; rollback restores it rather than clearing the field. Older audit rows without the field keep the old clear-on-restore behaviour.
-- **Command output survives cp1252 consoles**: `adjudicate` / `apply` / `recover` / `rollback` output now goes through the same encoding fallback as `demo` and `selfcheck`, so a `✓` or warning symbol cannot raise `UnicodeEncodeError` on a Windows cp1252 terminal.
-- **Tests**: four new cases in `tests/test_cli.py` (23 total) — a malformed JSONL file is rejected before backup; a decision missing a field is rejected; rollback restores the original `merged_into`; an apply success path survives a cp1252 stdout.
+- **已有审计的批次不可重用**：`apply` 在备份/暂存文件创建之前先查审计，批次已有 `soft_delete` 或 `rollback` 行即拒绝（退出码 2），避免重试或重复运行追加第二条软删痕迹、回滚时翻倍计数。
+- **`apply` 持久化屏障补齐**：换名前日志先 flush＋fsync；原子换名后对所在目录 fsync。目录同步 helper 与 `rollback` 共用。
+- **席位启动失败兜底为空判决**：席位命令缺失、权限错误等 `OSError`/`SubprocessError` 不再穿出工作线程；该组留待重试，整轮不再崩。
+- **回滚拒绝记录已缺失的批次**：审计行指向的 ID 已不在记录文件里时，`rollback` 停止并回滚事务、退出码 2，不写回滚行、不删合并审计。
+- **批次名做路径校验**：批次须匹配 `[A-Za-z0-9][A-Za-z0-9._-]{0,127}` 且不得含 `..`；斜杠、反斜杠、换行一律前置拒绝，批次名不能写到记录目录之外。
+- **组名解析支持四位以上数字**：判决解析器现接受 `G1000` 及以上（`\d+`）；旧的两/三位上限会把大库席位正确回执静默读成未判。
+- **各出口清理暂存件**：`after_journal` 故障删除暂存文件；`recover` 在 discard / already / backfill 各出口清掉残留 `.tmp-<batch>`。
+- **命令行参数有边界**：`--thresh` 限 0–1；`--cap`/`--jobs`/`--retry` ≥1；`--timeout` >0。非法值在参数解析阶段拦下，不落到仓库上。
+- **输入 JSONL 先校验再使用**：坏 JSON、非对象行、缺必填字段都带文件名与行号报错、退出码 2，不再抛原始 traceback。
+- **undo 保留原始 `merged_into`**：此前已并入更早 keeper 的条目记下原归属；回滚时恢复原值，而不是清空字段。没有该字段的旧审计行沿用旧的「恢复时清空」行为。
+- **命令输出在 cp1252 控制台不崩**：`adjudicate`／`apply`／`recover`／`rollback` 的输出走与 `demo`／`selfcheck` 相同的编码兜底，✓ 或警告符号不会在 Windows cp1252 终端抛 `UnicodeEncodeError`。
+- **测试**：`tests/test_cli.py` 增 4 条（合计 23 条）——坏 JSONL 在备份前被拒；判决缺字段被拒；回滚恢复原始 `merged_into`；apply 成功路径扛得住 cp1252 stdout。
 
-## 0.1.6 — 2026-11-19
+## 0.1.6（2026-11-19）
 
-- **Brief fixes the roles first, with shape examples**: the adjudication brief opens by fixing `keeper` (kept) and `drop` (folded in), and the criterion now carries one positive and one negative shape example, so a seat cannot read "drop has fewer words" backwards as "keep apart".
-- **Seat identity check**: `adjudicate` scans the seat's output and stderr for fallback / unavailable traces (model not available, using auto, insufficient quota, 402, insufficient balance). A matching seat's verdicts are discarded and its groups are left missing for retry; the trace is reported in the round output instead of being counted under a model that never answered.
-- **Tests**: two new cases in `tests/test_cli.py` (13 total) — a fallback-trace seat drops its verdicts; a normal seat is not flagged.
+- **brief 先写死角色并附形状正反例**：评审任务书开头先固定 keeper（保留）与 drop（并入），判据补一条并/不并的形状例，避免席位把「drop 少几个词」反读成「不并」。
+- **席位身份闸**：`adjudicate` 扫描席位回执与 stderr 里的回退/不可用痕迹（模型不可用、using auto、额度不足、402 这类回退痕迹）。命中的席位判决作废、缺组留待重试；痕迹在轮次输出点名回报，不记在一个实际没作答的模型名下。
+- **测试**：`tests/test_cli.py` 增 2 条（合计 13 条）——回退痕迹席作废判决；正常席位不误伤。
 
-## 0.1.5 — 2026-11-18
+## 0.1.5（2026-11-18）
 
-- **Windows keeps CRLF files intact**: `apply` now hashes and backs up the records file as raw bytes. Before, it read and rewrote the file as text, so a CRLF file lost its line endings on the way through and the backup digest never matched the rewritten digest — `selfcheck` failed on files that were fine. The same byte-level rule now covers the staged file and the fingerprint written into the journal, so `recover` compares like with like.
-- **Tests**: two new cases in `tests/test_cli.py` (11 total) — a CRLF file recovered before the batch lands, and a CRLF file whose records are backfilled from the written bytes. Both run the same interruption path as the LF cases.
+- **Windows 上不再把 CRLF 文件改坏**：`apply` 一律按原始字节做哈希与备份。以前按文本读写，CRLF 文件过一遍就丢了行尾，备份指纹与改后正文对不上，`selfcheck` 于是在没问题的文件上报错。暂存文件与写进日志的指纹同改按字节算，`recover` 才能同口径比对。
+- **测试**：`tests/test_cli.py` 增 2 条（合计 11 条）——CRLF 文件在本批落地前被恢复、CRLF 文件按已写字节补审计；两条都走与 LF 用例相同的打断路径。
 
-## 0.1.4 — 2026-11-18
+## 0.1.4（2026-11-18）
 
-- **`recover` decides by file fingerprints**: the journal records the sha256 of the records file before and after the batch. `recover` compares the file against both — equals the "after" hash ⇒ the rename happened and the audit is missing ⇒ backfill; equals the "before" hash ⇒ nothing took effect ⇒ drop the journal; neither ⇒ unknown state, nothing written and nothing deleted, exit code 5. This replaces the old `is_deleted` test, which read a record that was already soft-deleted before the batch as proof the apply had landed.
-- **Recovery is idempotent**: when the batch's `audit_change` rows are already committed, `recover` only deletes the journal and writes nothing, so an interrupted recovery can be rerun safely. Journals written before 0.1.4 carry no fingerprints; those fall back to the old check and say in the output that the evidence is weaker.
-- **Tests**: four new cases in `tests/test_cli.py` (9 total) — a pre-existing soft delete, backfill on the "after" hash, an idempotent rerun, and a refusal on an unrecognised file.
+- **`recover` 改按文件指纹判**：日志记下改动前、改动后两份 sha256，`recover` 拿文件对这两份——等于「改动后」 ⇒ 换名已发生、审计缺失 ⇒ 补审计；等于「改动前」 ⇒ 从未生效 ⇒ 丢弃日志；两份都不等 ⇒ 状态不明，不写不删，退出码 5。这一步替掉旧的 `is_deleted` 判法：记录若在本批之前就已被软删，旧判法会把它读成「已生效」。
+- **恢复幂等**：同批 `audit_change` 已提交时只删日志、不写任何东西，恢复中途被打断可以放心重跑。0.1.4 之前写下的日志没有指纹，退回旧判法，并在输出里说明证据较弱。
+- **测试**：`tests/test_cli.py` 增 4 条（合计 9 条）——先把记录软删、按「改动后」指纹补审计、幂等重跑、文件认不出时拒绝猜。
 
-## 0.1.3 — 2026-11-18
+## 0.1.3（2026-11-18）
 
-- **`rollback` persistence hardened**: it writes the complete restored JSONL and fsyncs it, atomically replaces the records file, then commits the audit transaction. An ordinary pre-commit error rolls SQLite back and atomically restores the original file; a batch that already carries an `op=rollback` row is a no-op on repeat. `rollback` itself still has no crash-recovery journal, and the README keeps saying so.
-- **Cross-platform CI**: the matrix is Ubuntu 24.04 / macOS / Windows × Python 3.9 / 3.11 / 3.13, plus a `quality-gate` job that fails unless every matrix job passes. `demo` and `selfcheck` output no longer breaks on consoles that cannot encode the symbols it prints (cp1252 and friends); the synthetic benchmark and its timings reproduce on Windows.
-- **Tests**: `tests/test_cli.py` (standalone unit tests) and `scripts/check_bench.py` (indexed-vs-exact reconciliation).
-- **Docs**: both READMEs rewritten so each section opens with the claim it makes; new cover art (by the author); internal branch names and private paths removed.
+- **`rollback` 持久性加固**：先把完整还原后的 JSONL 写入并 fsync，再原子替换记录文件，最后提交审计事务。提交前的普通错误会回滚 SQLite 并原子恢复原文件；已带 `op=rollback` 审计记录的批次重复执行是 no-op。`rollback` 本身仍没有崩溃恢复日志，README 照旧明写这一条。
+- **跨平台 CI**：矩阵为 Ubuntu 24.04／macOS／Windows × Python 3.9／3.11／3.13，另设 `quality-gate`：任一组合失败即整体红。`demo` 与 `selfcheck` 的输出不再在编码不全的控制台（cp1252 等）上中断；合成压测数据与耗时口径可在 Windows 复现。
+- **测试**：新增 `tests/test_cli.py`（独立单元测试）与 `scripts/check_bench.py`（倒排与全量对账脚本）。
+- **文档**：中英 README 重排为「每节先给结论」的结构；题图换新（作者自制）；删掉内部分支代号与私有路径。
 
-## 0.1.2
+## 0.1.2（2026-11-18）
 
-- **Data files dropped their vendor names**: the recorded verdicts are now `data/recorded/seat-a.txt` / `seat-b.txt` (previously named after the two vendors), and `demo` prints seats as `seat-a` / `seat-b`. Readings unchanged (26/26, 25/26).
-- **Cover image** at the top of both READMEs (`docs/cover.jpg`, by the author).
-- No behaviour change.
+- **数据文件去掉厂商名**：两份已录判决改为 `data/recorded/seat-a.txt`／`seat-b.txt`（此前按两家厂商命名）；`demo` 的席位行随之改为 `seat-a`／`seat-b`。读数不变（26/26、25/26）。
+- **题图上 README**：两版顶部加 `docs/cover.jpg`（作者自制）。
+- 无行为变更。
 
 ## 0.1.1 — 2026-11-18
 
-- **Three runtime catalogs**: English / Simplified / Traditional, chosen by `--lang`, then `SOMNIANS_LANG`, then `LC_ALL` / `LC_MESSAGES` / `LANGUAGE` / `LANG`, defaulting to English. `C` and `POSIX` are skipped; unknown tags fall back instead of guessing.
-- **Not translated, by contract**: verdict values `并` / `不并` / `未判`, the `SELFCHECK_*` tokens, numbers, IDs, paths, exit codes.
-- **`selfcheck` 13 → 15 items**: one asserts the three catalogs are key-for-key aligned and that resolution order holds (flag > env > locale > en); the other asserts an unlisted field (`source`) survives `apply` → `rollback` untouched — the passthrough promise the contracts section now makes.
-- Doc pair (README / CONTRIBUTING / CHANGELOG) now carries a Languages section; both language versions must change together (see CONTRIBUTING).
+- **运行时三语目录**：英文／简体／繁体，选取顺序 `--lang` > `SOMNIANS_LANG` > `LC_ALL` / `LC_MESSAGES` / `LANGUAGE` / `LANG`，判不出落英文；`C`／`POSIX` 跳过。
+- **按契约不翻**：判决值 `并`／`不并`／`未判`、`SELFCHECK_*` 令牌、数字、ID、路径、退出码。
+- **selfcheck 13 → 15 项**：一项断言三份目录键对齐、判定顺序成立（flag > env > locale > en）；另一项断言契约节那句「未点名字段原样带过」——带 `source` 的样例过 `apply` → `rollback` 后字段仍在。
+- 文档三件套（README／CONTRIBUTING／CHANGELOG）同步加「语言」一节；中英两版必须同改（见 CONTRIBUTING）。
 
 ## 0.1.0 — 2026-11-18
 
-First installable version.
+首个可安装版本。
 
-- **Seven executable entries**: `demo` (offline replay of two recorded seats), `scan`, `adjudicate`, `apply`, `rollback`, `recover`, `selfcheck`.
-- **Atomic order in `apply`**: back up and read back to compare sha256 → write staging file → write journal → `os.replace` → commit transaction → delete journal. Both breakpoints (crash after rename, crash after journal) have a tested recovery path; `recover` decides by the file's actual state, not by whether a journal exists.
-- **Two audit tables**: `audit_merge` (who merged whom, which batch, what score) and `audit_change` (undo for every step, including rollback's own record).
-- **Inverted index in `scan`**: 3-gram posting lists prune candidates, with the same scoring as full `--exact` (real store of 3,201 records: 174.6 s → 14.5 s; 808 pairs identical pair by pair and score by score).
-- **Concurrency and truncation recovery in `adjudicate`**: `--jobs` splits by group and dispatches in parallel; `--retry` resends only missing groups. Missing groups are written as `未判` (undecided) with exit code 2 — never recorded as "keep apart".
-- **`selfcheck`, 13 items**: explicit data root, canary on the public gold set, before/after optimization reconciliation, audit schema, apply/rollback round trip, fault injection at both crash points.
-- **Public gold set, 26 cases**: five trap families (canary / compression loss / degree difference / object difference / polarity / non-entry). A fabricated seat scores 39.3% on it, which is how the criterion proves it has teeth.
-- **CI**: Python 3.9 / 3.11 / 3.13, self-check + readings + inverted-index reconciliation.
+- **七个可执行项**：`demo`（离线复放两席已录判决）、`scan`、`adjudicate`、`apply`、`rollback`、`recover`、`selfcheck`。
+- **apply 原子序**：备份并读回比 sha256 → 写暂存 → 写日志 → `os.replace` → 提交事务 → 删日志。两个断点（换名后崩、日志后崩）各有实测恢复路径，`recover` 按文件真实状态判定，不按日志存在判定。
+- **审计两表**：`audit_merge`（谁并了谁、哪批、多少分）、`audit_change`（每步的 undo，含 rollback 自身留痕）。
+- **scan 倒排**：3-gram posting 先在候选上剪枝，判分口径与全量 `--exact` 一致（真库 3201 条 174.6 s → 14.5 s，808 对逐对逐分相同）。
+- **adjudicate 并发与截断恢复**：`--jobs` 切块并发、`--retry` 只重发缺组；缺组写「未判」并以退出码 2 报出，不当成「不并」。
+- **selfcheck 13 项**：数据根显式、公开金标 canary、优化前后对账、审计 schema、apply/rollback 往返、两个崩溃点故障注入。
+- **公开金标 26 组**：五类陷阱（canary／压缩失真／程度差异／对象差异／极性／非条目），伪造席在该集上 39.3%，用于自证判据有牙。
+- **CI**：Python 3.9／3.11／3.13 三档，自检 + 读数 + 倒排对账。
