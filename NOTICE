@@ -1,0 +1,30 @@
+蝶花半梦 Somnians
+Copyright (c) 2026 L4ST-afk
+
+This product is licensed under the MIT License.
+The full licence text is in LICENSE.
+
+---
+
+本作品以 MIT License 发布，许可全文见 LICENSE。
+
+## 代码
+
+本件为独立实现：扫描、裁决、软删除、按批回滚与审计日志，源码与叙事皆由作者独立创作，
+非任何上游库的派生、翻译或改写。运行时无第三方依赖（只用标准库与 SQLite）。
+
+## 封面
+
+封面 `docs/cover.jpg` 是位图，**字库不随本仓分发**。图上用到三款字体：
+
+| 位置 | 字体 | 授权 |
+|---|---|---|
+| 标题「蝶花半梦」 | PF频凡胡涂体（笑频书，v0.680 / 2024-10-14） | 作者声明可免费商用，允许修改与衍生 |
+| 右上作者字标 | 光锥宋 / Sart Sans（atelierAnchor 锚坞，Willie Liu） | 已购买商业授权 |
+| 右下题诗 | 霞鹜文楷 / LXGW WenKai（lxgw，基于 Fontworks Klee One） | SIL OFL 1.1 |
+
+辨识依据与逐字比对过程记在 `docs/cover.md`；字体授权以各自版权方声明为准，本仓不再分发其字库。
+
+## 其他
+
+凡涉及内部项目名、路径、内部编号与可反查精确读数者，已在收录时剥离或转为相对表述。
