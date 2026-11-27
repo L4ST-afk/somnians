@@ -38,8 +38,10 @@ from collections import Counter
 
 try:                      # 包内导入（pip 装的那种）
     from .i18n import LANGS, catalog_gaps, resolve_lang, resolve_ok, set_lang, t
+    from . import accel
 except ImportError:       # 直接 python3 src/somnians/cli.py 时
     from i18n import LANGS, catalog_gaps, resolve_lang, resolve_ok, set_lang, t
+    import accel
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get("SOMNIANS_DATA") or os.path.join(HERE, "data")
@@ -239,7 +241,9 @@ def _load_jsonl(path, required=()):
             if not line.strip():
                 continue
             try:
-                obj = json.loads(line)
+                # 走加速层：装了 orjson/ujson 就用，没装就是标准库 json，读数同一套。
+                # 解析失败仍抛 JSONDecodeError，错误文案与行号口径不变。
+                obj = accel.loads(line)
             except json.JSONDecodeError as error:
                 return None, t("input.bad_json", path=path, line=lineno, err=str(error))
             if not isinstance(obj, dict):

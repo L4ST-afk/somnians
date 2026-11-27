@@ -2,6 +2,17 @@
 
 `[中文](CHANGELOG.md) · English`
 
+## Unreleased · Optional acceleration layer (2026-11-27)
+
+> Basis: voyage card github-mirror-skills-refit-p1 — structural-analogy survey and graceful-degradation refit (2026-11-27).
+
+- **Gap**: the tool is zero-dependency at its core, and every JSONL line went through `json.loads`. There was no optional acceleration layer at all.
+- **New `src/somnians/accel.py`**: tries `orjson` then `ujson` in a fixed order and uses whichever exposes `loads`; with neither present it stays on the standard library and `describe()` records "missing orjson/ujson" — no printing, no warning, no change to the exit code.
+- **One set of truth, enforced per call**: every accelerated parse is compared against `json.loads`; if the two disagree it falls back to the standard library and records why in `describe()`. This is a per-call comparison, not a convention.
+- **Error shape unchanged**: when an accelerator rejects an input the call falls back, so `JSONDecodeError` is still what callers catch.
+- **Wired in one place only**: just `_load_jsonl` (reading input records). Audit-DB reads and undo records stay as they were — low-frequency paths do not earn an extra branch.
+- **What is lost**: parse speed only, no reading. `dumps` always goes through the standard library, because an accelerator's output shape is not guaranteed to match.
+
 ## Unreleased · CI gate (2026-11-23)
 
 CI review (GitHub Copilot CLI, read-only): 1 high / 1 medium / 2 low, adopted below. Pipeline only, no package behaviour changes:
