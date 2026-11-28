@@ -10,6 +10,9 @@ from argparse import Namespace
 from pathlib import Path
 from unittest.mock import Mock, patch
 
+# 源码仓直跑口径：没 pip install 也能 discover（与 tests/test_accel.py 同一引导）。
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
 from somnians import cli
 
 
