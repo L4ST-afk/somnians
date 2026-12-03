@@ -10,6 +10,10 @@
 
 <img src="docs/cover.jpg" alt="蝶花半梦 · Viola Somnians — a pansy with butterflies, watercolour on torn paper" width="720">
 
+> **In one line**: Find duplicates already sitting in an agent's memory store, adjudicate each pair, soft-delete in one transaction, roll back by batch.
+> **When you need it**: The store has swollen — the same rule sits there three or five times — and deleting by hand feels unsafe.
+> **Start here**: `pipx install somnians && somnians demo` — offline replay, numbers in 30 seconds.
+
 
 **This tool handles one thing only: duplicates that have already settled in.** The rule you wrote twice, three times, five times across 3,000 records — that pile. mem0 / Zep / Letta decide at write time whether something gets stored. This never touches the write path; it looks at what is already in the store, and at how many times the same sentence sits there.
 

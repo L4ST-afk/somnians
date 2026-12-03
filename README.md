@@ -10,6 +10,10 @@
 
 <img src="docs/cover.jpg" alt="蝶花半梦 · Viola Somnians — a pansy with butterflies, watercolour on torn paper" width="720">
 
+> **一句话**：把 agent 记忆库里已经重复的条目找出来、逐对判、单事务软删、可按批回滚。
+> **什么时候用**：记忆库越用越肿，同一条规矩躺了三五遍，手删又怕删错。
+> **先看**：`pipx install somnians && somnians demo`——离线复放，30 秒出读数。
+
 
 **这工具只处理一件事：已经沉淀下来的重复。**
 
