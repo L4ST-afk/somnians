@@ -10,10 +10,6 @@
 
 <img src="docs/cover.jpg" alt="蝶花半梦 · Viola Somnians — a pansy with butterflies, watercolour on torn paper" width="720">
 
-> **In one line**: Find duplicates already sitting in an agent's memory store, adjudicate each pair, soft-delete in one transaction, roll back by batch.
-> **When you need it**: The store has swollen — the same rule sits there three or five times — and deleting by hand feels unsafe.
-> **Start here**: `pipx install somnians && somnians demo` — offline replay, numbers in 30 seconds.
-
 
 **This tool handles one thing only: duplicates that have already settled in.** The rule you wrote twice, three times, five times across 3,000 records — that pile. mem0 / Zep / Letta decide at write time whether something gets stored. This never touches the write path; it looks at what is already in the store, and at how many times the same sentence sits there.
 
@@ -161,7 +157,7 @@ Before touching the store, several inputs are rejected up front:
 - **Adapter failure**: a seat command that cannot start (missing file, permission error) leaves its group undecided for retry instead of crashing the round.
 - **Missing record on rollback**: an audit row pointing at an ID no longer in the file refuses the rollback and writes no rollback row.
 
-Exit codes: `0` success · `1` nothing to restore · `2` invalid input or batch, reused batch, missing record, or groups left undecided after retry · `3` backup self-check failed · `4` injected fault (self-check only) · `5` recover cannot tell the file's state.
+Exit codes: `0` success · `1` nothing to restore · `2` invalid input or batch, reused batch, missing record, source changed after it was read, or groups left undecided after retry · `3` backup self-check failed · `4` injected fault (self-check only) · `5` recover cannot tell the file's state.
 
 ### An adapter can be one shell script
 
@@ -232,13 +228,13 @@ A seat command can silently fall back to a default model (quota exhausted, endpo
 
 ## Files
 
-CI runs the standard-library unit suite, `selfcheck`, the offline demo, and indexed-vs-exact reconciliation on Ubuntu, macOS, and Windows with Python 3.9, 3.11, and 3.13. The `quality-gate` check is the single aggregate status for the full matrix.
+CI runs the standard-library unit suite, `selfcheck`, the offline demo, indexed-vs-exact reconciliation and the mutation gate on Ubuntu, macOS, and Windows with Python 3.9, 3.11, and 3.13. The `quality-gate` check is the single aggregate status for the full matrix.
 
 ```
 somnians                    # zero-install entry (run straight from the repo)
 .github/workflows/selfcheck.yml  # CI: 3 OSes × Python 3.9/3.11/3.13; quality-gate aggregates the matrix
 tests/test_cli.py            # stdlib unittest coverage for core behavior and rollback atomicity
-scripts/check_bench.py       # portable synthetic indexed-vs-exact CI check
+scripts/check_bench.py       # synthetic indexed-vs-exact check; mutation_check.py mutation gate
 scripts/make_bench.py       # synthetic stress data (reproduces the timings above)
 examples/seat.py            # seat adapter example (returns fixed verdicts without an endpoint; pipeline only)
 src/somnians/cli.py         # implementation: one file, no dependencies (stdlib + sqlite3)

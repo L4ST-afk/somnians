@@ -334,16 +334,129 @@ class CliBehaviorTests(unittest.TestCase):
             self.assertEqual(cli.cmd_apply(Namespace(
                 records=str(records), decisions=str(decisions),
                 db=str(db), batch="redo")), 0)
-            merged = next(r for r in (json.loads(x) for x in records.read_text().splitlines())
+            merged = next(r for r in (json.loads(x) for x in records.read_text(encoding="utf-8").splitlines())
                           if r["id"] == "drop")
             self.assertTrue(merged["is_deleted"])
             self.assertEqual(merged["merged_into"], "keeper")
 
             self.assertEqual(self.run_rollback(records, db, "redo"), 0)
-            restored = next(r for r in (json.loads(x) for x in records.read_text().splitlines())
+            restored = next(r for r in (json.loads(x) for x in records.read_text(encoding="utf-8").splitlines())
                             if r["id"] == "drop")
             self.assertTrue(restored["is_deleted"])
             self.assertEqual(restored["merged_into"], "old-keeper")
+
+    def test_apply_resolves_chained_merge_to_live_keeper(self):
+        """同一批里 keeper 自己也被并掉时，merged_into 不能指向已删除的记录。
+
+        a←b←c 这种链：判决文件说「b 并入 a」「c 并入 b」。若照字面写 merged_into=b，
+        c 的指针就落在一条被软删的条目上，按 merged_into 追正文的人走两步就断。
+        正确结果是 c 直接指向真正承接正文的 a（2026-12-01 补）。
+        """
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            records = root / "records.jsonl"
+            self.write_records(records, [
+                {"id": "a", "text": "项目周报必须在每周五下午五点之前提交给直属主管审阅"},
+                {"id": "b", "text": "项目周报必须在每周五下午五点之前提交给直属主管"},
+                {"id": "c", "text": "项目周报必须在每周五下午五点之前提交"},
+            ])
+            decisions = root / "decisions.jsonl"
+            decisions.write_text(
+                json.dumps({"group": "G01", "keeper": "a", "drop": "b",
+                            "score": 0.9, "verdict": "并"}, ensure_ascii=False) + "\n" +
+                json.dumps({"group": "G02", "keeper": "b", "drop": "c",
+                            "score": 0.9, "verdict": "并"}, ensure_ascii=False) + "\n",
+                encoding="utf-8")
+            db = root / "audit.db"
+            self.assertEqual(cli.cmd_apply(Namespace(
+                records=str(records), decisions=str(decisions),
+                db=str(db), batch="chain")), 0)
+
+            by_id = {r["id"]: r for r in
+                     (json.loads(x) for x in records.read_text(encoding="utf-8").splitlines())}
+            self.assertEqual(by_id["b"]["merged_into"], "a")
+            self.assertEqual(by_id["c"]["merged_into"], "a")
+            # 每条 merged_into 都必须落在仍然活着的条目上
+            for rid, rec in by_id.items():
+                target = rec.get("merged_into")
+                if target is None:
+                    continue
+                self.assertIn(target, by_id)
+                self.assertFalse(by_id[target].get("is_deleted"),
+                                 f"{rid} 的 merged_into 指向已删除的 {target}")
+
+    def test_apply_skips_self_referential_merge(self):
+        """keeper 经链追回 drop 自己（判决文件自相矛盾）时跳过，不写自指指针。"""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            records = root / "records.jsonl"
+            self.write_records(records, [
+                {"id": "x", "text": "一条已经并进 y 的记录", "is_deleted": True,
+                 "merged_into": "y"},
+                {"id": "y", "text": "承接正文的那一条"},
+            ])
+            decisions = root / "decisions.jsonl"
+            decisions.write_text(json.dumps({
+                "group": "G01", "keeper": "x", "drop": "y",
+                "score": 0.9, "verdict": "并",
+            }, ensure_ascii=False) + "\n", encoding="utf-8")
+            db = root / "audit.db"
+            rc = cli.cmd_apply(Namespace(
+                records=str(records), decisions=str(decisions),
+                db=str(db), batch="self"))
+            self.assertEqual(rc, 0)
+            by_id = {r["id"]: r for r in
+                     (json.loads(x) for x in records.read_text(encoding="utf-8").splitlines())}
+            # y 不能被软删，也不能出现 y -> y 的自指
+            self.assertFalse(by_id["y"].get("is_deleted"))
+            self.assertNotEqual(by_id["y"].get("merged_into"), "y")
+
+    def test_apply_refuses_when_records_change_after_read(self):
+        """读入之后、覆盖之前，别的进程往 records 里追加了条目 ⇒ 拒绝覆盖（退出 2）。
+
+        暂存件是用旧快照重建的，rename 一盖上去那段新写入就静默消失，而退出码仍是 0。
+        基线必须算在「实际被解析的那些字节」上；若拿备份时的 digest 当基线，
+        备份是读完才取的，那次写入已被包含进去，两边永远相等（2026-12-01 踩过）。
+        """
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            records = root / "records.jsonl"
+            self.write_records(records, [
+                {"id": "a", "text": "项目周报必须在每周五下午五点之前提交给直属主管审阅"},
+                {"id": "b", "text": "项目周报必须在每周五下午五点之前提交给直属主管"},
+            ])
+            decisions = root / "decisions.jsonl"
+            decisions.write_text(json.dumps({
+                "group": "G01", "keeper": "a", "drop": "b",
+                "score": 0.9, "verdict": "并",
+            }, ensure_ascii=False) + "\n", encoding="utf-8")
+            db = root / "audit.db"
+
+            real_load = cli._load_jsonl
+            calls = {"n": 0}
+
+            def load_then_append(path, required=(), with_sha=False):
+                out = real_load(path, required, with_sha=with_sha)
+                calls["n"] += 1
+                if calls["n"] == 1:      # 第一次读的是 records
+                    with open(path, "a", encoding="utf-8") as f:
+                        f.write(json.dumps({"id": "z", "text": "另一个进程刚写进来的新条目"},
+                                           ensure_ascii=False) + "\n")
+                return out
+
+            with patch.object(cli, "_load_jsonl", load_then_append):
+                rc = cli.cmd_apply(Namespace(records=str(records), decisions=str(decisions),
+                                             db=str(db), batch="race"))
+            self.assertEqual(rc, 2)
+
+            ids = [json.loads(x)["id"] for x in records.read_text(encoding="utf-8").splitlines()]
+            self.assertIn("z", ids, "并发写入被吞掉了")
+            # 原文件未被覆盖：b 仍是活的
+            by_id = {r["id"]: r for r in (json.loads(x) for x in records.read_text(encoding="utf-8").splitlines())}
+            self.assertFalse(by_id["b"].get("is_deleted"))
+            # 没留下暂存件，也没留下日志
+            self.assertEqual([p.name for p in root.iterdir()
+                              if "staged" in p.name or ".journal-" in p.name], [])
 
     def test_apply_success_output_survives_cp1252_stdout(self):
         """Windows cp1252 控制台：apply 成功路径的 ✓/⚠ 不能把编码炸成 UnicodeEncodeError。"""

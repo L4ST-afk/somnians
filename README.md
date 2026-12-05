@@ -10,10 +10,6 @@
 
 <img src="docs/cover.jpg" alt="蝶花半梦 · Viola Somnians — a pansy with butterflies, watercolour on torn paper" width="720">
 
-> **一句话**：把 agent 记忆库里已经重复的条目找出来、逐对判、单事务软删、可按批回滚。
-> **什么时候用**：记忆库越用越肿，同一条规矩躺了三五遍，手删又怕删错。
-> **先看**：`pipx install somnians && somnians demo`——离线复放，30 秒出读数。
-
 
 **这工具只处理一件事：已经沉淀下来的重复。**
 
@@ -163,8 +159,9 @@ SOMNIANS_LANG=zh-Hant ./somnians demo
 - **输入 JSONL**：坏行、非对象行、缺必填字段都带文件名与行号报错；不写备份、不写暂存件。
 - **适配器启动失败**：席位命令起不来（文件缺失、权限错误）时该组留待重试，整轮不崩。
 - **回滚时记录缺失**：审计行指向的 ID 已不在文件里，拒绝本次回滚，不写回滚行。
+- **读入后源被改**：从读入到覆盖之间别的进程追加了条目，拒绝覆盖（退出码 2）。判据与踩过的坑见 [WRITE-GUARD.md](WRITE-GUARD.md)。
 
-退出码：`0` 成功 · `1` 无可还原 · `2` 输入/批次非法、批次重用、记录缺失，或重试后仍有未判组 · `3` 备份自检失败 · `4` 故障注入（仅自检用）· `5` recover 判不明文件状态。
+退出码：`0` 成功 · `1` 无可还原 · `2` 输入/批次非法、批次重用、记录缺失、读入后源被改，或重试后仍有未判组 · `3` 备份自检失败 · `4` 故障注入（仅自检用）· `5` recover 判不明文件状态。
 
 ### 适配器只要一个 shell 脚本
 
@@ -235,13 +232,13 @@ python3 scripts/make_bench.py --n 3120 > /tmp/bench.jsonl    # 合成那行的�
 
 ## 文件
 
-CI 会在 Ubuntu、macOS、Windows 上分别运行 Python 3.9、3.11、3.13，执行标准库单元测试、`selfcheck`、离线 demo 和倒排索引与全量扫描对账。`quality-gate` 是汇总整个矩阵结果的单一检查项。
+CI 会在 Ubuntu、macOS、Windows 上分别运行 Python 3.9、3.11、3.13，执行标准库单元测试、`selfcheck`、离线 demo、倒排索引对账与变异闸。`quality-gate` 是汇总整个矩阵结果的单一检查项。
 
 ```
 somnians                    # 零安装入口（仓库内直接跑）
 .github/workflows/selfcheck.yml  # CI：3 个系统 × Python 3.9/3.11/3.13；quality-gate 汇总矩阵结果
 tests/test_cli.py            # 标准库 unittest：核心行为与 rollback 原子性
-scripts/check_bench.py       # 跨平台的合成数据倒排索引／全量对账
+scripts/check_bench.py       # 合成数据倒排索引／全量对账；mutation_check.py 变异闸
 scripts/make_bench.py       # 造压测数据（合成，可复算 README 的耗时）
 examples/seat.py            # 席位适配器示例（不配端点就回固定判决，只验管路）
 src/somnians/cli.py     # 实现，单文件、零依赖（标准库 + sqlite3）

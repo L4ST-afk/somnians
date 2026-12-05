@@ -68,6 +68,8 @@ CATALOG = {
         "apply.backup_fail": "⛔ Backup self-check failed: {bak} reads back differently from the "
                              "original; nothing was written",
         "apply.backup_ok": "Backup self-check: {bak} sha256={sha}… reads back identical ✓",
+        "apply.source_changed": "⛔ {records} changed after it was read; refusing to overwrite it "
+                                "(staged file discarded, source untouched). Re-run scan → adjudicate.",
         "apply.fault_j": "⚠ Fault injected after_journal: journal written, file untouched, "
                          "database not committed",
         "apply.batch_reused": "⛔ Batch {batch} already has apply or rollback audit rows; refusing reuse",
@@ -110,6 +112,7 @@ CATALOG = {
         "sc.apply": "apply: {n} row(s) soft-deleted, exit code {rc}",
         "sc.backup": "Backup decryptable: sha256 read back after writing matches the original",
         "sc.passthrough": "Unknown fields survive apply and rollback unchanged ({n} record(s))",
+        "sc.chain": "Merge chain: every merged_into lands on a live row ({n} row(s), {bad} dangling)",
         "sc.rollback": "rollback: every row back to live, audit_merge left {n} row(s)",
         "sc.rollback_atomic": "Pre-commit failure restored file/audit; post-commit interruption kept "
                               "the committed state; repeating rollback adds no audit rows",
@@ -167,6 +170,7 @@ CATALOG = {
         "adj.out_miss": "；仍缺 {ids}",
         "apply.backup_fail": "⛔ 备份自检失败：{bak} 读回与原文不一致，未改写入",
         "apply.backup_ok": "备份自检：{bak} sha256={sha}… 读回一致 ✓",
+        "apply.source_changed": "⛔ {records} 在读入之后被改过，拒绝覆盖（暂存件已删、原文件未动）。请重跑 scan → adjudicate",
         "apply.fault_j": "⚠ 故障注入 after_journal：日志已写、文件未换、库未提交",
         "apply.batch_reused": "⛔ 批次 {batch} 已有 apply 或 rollback 审计记录，拒绝重用",
         "apply.pending_journal": "⛔ 日志 {jpath} 还在：上一轮 apply 没收尾。先跑 `recover`，再重试这一批",
@@ -198,6 +202,7 @@ CATALOG = {
         "sc.apply": "apply：软删 {n} 条，退出码 {rc}",
         "sc.backup": "备份自证可解：写后读回 sha256 与原文一致",
         "sc.passthrough": "未点名的字段过 apply／rollback 原样不动（{n} 条）",
+        "sc.chain": "合并链：每条 merged_into 都落在活着的条目上（{n} 条，悬空 {bad}）",
         "sc.rollback": "rollback：全部回 live，audit_merge 余 {n} 行",
         "sc.rollback_atomic": "提交前故障恢复原文件与审计；提交后中断保留已提交状态；重复回滚不新增审计",
         "sc.crashA": "崩溃点 A（换名后崩）：文件已改 {n} 条、库无审计（rc={rc}）",
@@ -249,6 +254,7 @@ CATALOG = {
         "adj.out_miss": "；仍缺 {ids}",
         "apply.backup_fail": "⛔ 備份自檢失敗：{bak} 讀回與原文不一致，未改寫入",
         "apply.backup_ok": "備份自檢：{bak} sha256={sha}… 讀回一致 ✓",
+        "apply.source_changed": "⛔ {records} 在讀入之後被改過，拒絕覆蓋（暫存件已刪、原文件未動）。請重跑 scan → adjudicate",
         "apply.fault_j": "⚠ 故障注入 after_journal：日誌已寫、檔案未換、庫未提交",
         "apply.batch_reused": "⛔ 批次 {batch} 已有 apply 或 rollback 審計記錄，拒絕重用",
         "apply.pending_journal": "⛔ 日誌 {jpath} 還在：上一輪 apply 沒收尾。先跑 `recover`，再重試這一批",
@@ -280,6 +286,7 @@ CATALOG = {
         "sc.apply": "apply：軟刪 {n} 條，退出碼 {rc}",
         "sc.backup": "備份自證可解：寫後讀回 sha256 與原文一致",
         "sc.passthrough": "未點名的欄位過 apply／rollback 原樣不動（{n} 條）",
+        "sc.chain": "合併鏈：每條 merged_into 都落在活著的條目上（{n} 條，懸空 {bad}）",
         "sc.rollback": "rollback：全部回 live，audit_merge 餘 {n} 行",
         "sc.rollback_atomic": "提交前故障恢復原檔與審計；提交後中斷保留已提交狀態；重複回滾不新增審計",
         "sc.crashA": "崩潰點 A（換名後崩）：檔案已改 {n} 條、庫無審計（rc={rc}）",
