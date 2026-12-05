@@ -2,7 +2,7 @@
 
 `[中文](CHANGELOG.md) · English`
 
-## Unreleased · Optional acceleration layer (2026-11-27)
+## 2026-11-27 · Optional acceleration layer
 
 > Basis: one task card's — structural-analogy survey and graceful-degradation refit (2026-11-27).
 
@@ -13,7 +13,7 @@
 - **Wired in one place only**: just `_load_jsonl` (reading input records). Audit-DB reads and undo records stay as they were — low-frequency paths do not earn an extra branch.
 - **What is lost**: parse speed only, no reading. `dumps` always goes through the standard library, because an accelerator's output shape is not guaranteed to match.
 
-## Unreleased · CI gate (2026-11-23)
+## 2026-11-23 · CI gate
 
 CI review (GitHub Copilot CLI, read-only): 1 high / 1 medium / 2 low, adopted below. Pipeline only, no package behaviour changes:
 
