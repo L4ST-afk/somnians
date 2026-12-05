@@ -2,6 +2,8 @@
 
 `[中文](CHANGELOG.md) · English`
 
+> This repo carries no separate version number; see the README for the current main state. This log records date sections per push batch.
+
 ## 2026-11-27 · Optional acceleration layer
 
 > Basis: one task card's — structural-analogy survey and graceful-degradation refit (2026-11-27).
