@@ -1,4 +1,4 @@
-# 蝶花半梦 · 存量去重（somnians · Viola Somnians）
+# 蝶花半梦Somnians
 
 [![selfcheck](https://github.com/L4ST-afk/somnians/actions/workflows/selfcheck.yml/badge.svg)](https://github.com/L4ST-afk/somnians/actions/workflows/selfcheck.yml)
 [![PyPI](https://img.shields.io/pypi/v/somnians)](https://pypi.org/project/somnians/)

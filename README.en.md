@@ -1,4 +1,4 @@
-# somnians · 蝶花半梦（Viola Somnians）
+# Somnians (蝶花半梦)
 
 [![selfcheck](https://github.com/L4ST-afk/somnians/actions/workflows/selfcheck.yml/badge.svg)](https://github.com/L4ST-afk/somnians/actions/workflows/selfcheck.yml)
 [![PyPI](https://img.shields.io/pypi/v/somnians)](https://pypi.org/project/somnians/)
