@@ -94,7 +94,8 @@ def cmd_demo(args):
 
     rows, verdicts = [], {}
     for name, fn in SEATS.items():
-        got = parse_verdicts(open(os.path.join(DATA, "recorded", fn), encoding="utf-8").read(), ids)
+        with open(os.path.join(DATA, "recorded", fn), encoding="utf-8") as f:
+            got = parse_verdicts(f.read(), ids)
         verdicts[name] = got
         scored = [c for c in cases if not c["trivial"]]
         right = [c for c in scored if got.get(c["id"]) == c["exp"]]
@@ -225,35 +226,44 @@ def match(a, b, thresh):
     return s if s >= thresh else None
 
 
-def _load_jsonl(path, required=()):
+def _load_jsonl(path, required=(), with_sha=False):
     """读 JSONL → (records, None)；坏 JSON / 非对象 / 缺字段 → (None, 错误消息)。
 
     行号随消息带回，调用方打印到 stderr 并以退出码 2 拒绝，不抛 traceback。
+
+    with_sha=True 时返回 (records, None, sha256)：指纹算在**实际被解析的那些字节**上。
+    写前源校验靠它做基线——若先解析再另开一次文件算指纹，两次读之间别人写过，
+    基线就把那次写入包含了进去，校验永远相等（2026-12-01 踩过）。
     """
     try:
-        handle = open(path, encoding="utf-8")
+        with open(path, "rb") as raw:
+            blob = raw.read()
     except OSError as error:
-        return None, t("input.open_fail", path=path,
-                       err=str(error) or error.__class__.__name__)
+        err = t("input.open_fail", path=path,
+                err=str(error) or error.__class__.__name__)
+        return (None, err, None) if with_sha else (None, err)
+    sha = hashlib.sha256(blob).hexdigest()
     records = []
-    with handle:
-        for lineno, line in enumerate(handle, 1):
-            if not line.strip():
-                continue
-            try:
-                # 走加速层：装了 orjson/ujson 就用，没装就是标准库 json，读数同一套。
-                # 解析失败仍抛 JSONDecodeError，错误文案与行号口径不变。
-                obj = accel.loads(line)
-            except json.JSONDecodeError as error:
-                return None, t("input.bad_json", path=path, line=lineno, err=str(error))
-            if not isinstance(obj, dict):
-                return None, t("input.bad_shape", path=path, line=lineno)
-            missing = [key for key in required if key not in obj]
-            if missing:
-                return None, t("input.missing_field", path=path, line=lineno,
-                               keys=", ".join(missing))
-            records.append(obj)
-    return records, None
+    for lineno, line in enumerate(blob.decode("utf-8", "replace").splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            # 走加速层：装了 orjson/ujson 就用，没装就是标准库 json，读数同一套。
+            # 解析失败仍抛 JSONDecodeError，错误文案与行号口径不变。
+            obj = accel.loads(line)
+        except json.JSONDecodeError as error:
+            err = t("input.bad_json", path=path, line=lineno, err=str(error))
+            return (None, err, None) if with_sha else (None, err)
+        if not isinstance(obj, dict):
+            err = t("input.bad_shape", path=path, line=lineno)
+            return (None, err, None) if with_sha else (None, err)
+        missing = [key for key in required if key not in obj]
+        if missing:
+            err = t("input.missing_field", path=path, line=lineno,
+                    keys=", ".join(missing))
+            return (None, err, None) if with_sha else (None, err)
+        records.append(obj)
+    return (records, None, sha) if with_sha else (records, None)
 
 
 def cmd_scan(args):
@@ -506,7 +516,7 @@ def cmd_apply(args):
         _safe_print(t("apply.pending_journal", jpath=jpath), file=sys.stderr)
         return 5
 
-    recs, err = _load_jsonl(args.records, ("id", "text"))
+    recs, err, read_sha = _load_jsonl(args.records, ("id", "text"), with_sha=True)
     if err:
         _safe_print(err, file=sys.stderr)
         return 2
@@ -515,6 +525,27 @@ def cmd_apply(args):
         _safe_print(err, file=sys.stderr)
         return 2
     by_id = {r["id"]: r for r in recs}
+
+    def _live_keeper(entry_id, seen=None):
+        """把 keeper 解析到「当前仍活着」的那一条（2026-12-01 补）。
+
+        同一批里 keeper 自己也可能是别的组的 drop（a←b←c 这种链）。直接写
+        merged_into=b 会留下一条指向已删除记录的指针：按 merged_into 追正文的人
+        走两步就断在一条被软删的条目上，而 rollback 只按批还原、不修指针。
+        沿链走到头，得到真正承接正文的那一条。
+        环（判决文件自相矛盾）不追，原样返回，交给下面按「缺条目」跳过。
+        """
+        seen = seen or set()
+        cur = by_id.get(entry_id)
+        while cur is not None and cur.get("is_deleted") and cur.get("merged_into"):
+            nxt = cur["merged_into"]
+            if nxt in seen or nxt not in by_id:
+                return entry_id
+            seen.add(nxt)
+            cur = by_id[nxt]
+            entry_id = nxt
+        return entry_id
+
     merged, skipped = [], []
     for d in decs:
         if d.get("verdict") != "并":
@@ -524,25 +555,32 @@ def cmd_apply(args):
             skipped.append(d["group"] + "(缺条目)")
             continue
         drop = by_id[d["drop"]]
-        if drop.get("is_deleted") and drop.get("merged_into") == d["keeper"]:
+        target = _live_keeper(d["keeper"])
+        if target == d["drop"]:
+            skipped.append(d["group"] + "(自指)")
+            continue
+        if drop.get("is_deleted") and drop.get("merged_into") == target:
             skipped.append(d["group"] + "(已并过)")
             continue
         undo = {"id": drop["id"], "text": drop["text"],
                 "is_deleted": drop.get("is_deleted", False),
                 "merged_into": drop.get("merged_into")}
         drop["is_deleted"] = True
-        drop["merged_into"] = d["keeper"]
-        merged.append((d["drop"], d["keeper"], d.get("score"), batch, json.dumps(undo, ensure_ascii=False)))
+        drop["merged_into"] = target
+        merged.append((d["drop"], target, d.get("score"), batch, json.dumps(undo, ensure_ascii=False)))
 
     # ① 备份 + 自证可解（读回比 hash）：备份不是「文件还在」，是「能解回原物」
+    #    读文件一律走 with：selfcheck 会反复跑 apply，裸 open().read() 每轮漏一个句柄。
     bak = args.records + f".bak-{batch}"
-    original = open(args.records, "rb").read()
+    with open(args.records, "rb") as f:
+        original = f.read()
     with open(bak, "wb") as f:
         f.write(original)
     digest = hashlib.sha256(original).hexdigest()
-    if hashlib.sha256(open(bak, "rb").read()).hexdigest() != digest:
-        _safe_print(t("apply.backup_fail", bak=bak), file=sys.stderr)
-        return 3
+    with open(bak, "rb") as f:
+        if hashlib.sha256(f.read()).hexdigest() != digest:
+            _safe_print(t("apply.backup_fail", bak=bak), file=sys.stderr)
+            return 3
     _safe_print(t("apply.backup_ok", bak=bak, sha=digest[:12]))
 
     # ② 先落暂存文件（不碰原文件）。payload 只序列化一次，正文与指纹同源
@@ -554,6 +592,24 @@ def cmd_apply(args):
         f.write(payload_bytes)
         f.flush()
         os.fsync(f.fileno())
+
+    # ②b 写前源校验（2026-12-01 补，借 snapshot 的「源只读」纪律）：
+    #     从读入到 rename 之间，别的进程可能往 records 里追加了条目。
+    #     暂存件是用**旧快照**重建的，rename 一盖上去，那段新写入就静默消失，
+    #     而退出码仍是 0——没人会知道丢了东西。
+    #     判据：原文件此刻的字节指纹必须仍等于备份时那一份。
+    #     ⚠ 只比字节，不比 mtime：mtime 会因 touch 误报，字节变了才是真变了。
+    #     ⚠ 放在 rename 前一刻（而不是落暂存后）：窗口越短越好，且日志还没写，
+    #       中止时不需要 recover 介入。
+    def _source_changed():
+        with open(args.records, "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest() != read_sha
+
+    if _source_changed():
+        if os.path.exists(staged):
+            os.unlink(staged)
+        _safe_print(t("apply.source_changed", records=args.records), file=sys.stderr)
+        return 2
 
     # ③ 写日志（崩溃恢复的唯一依据）：文件换了/库没提，靠它补齐。
     #    日志带改动前/后的文件指纹：recover 只比指纹，不看 is_deleted
@@ -583,6 +639,16 @@ def cmd_apply(args):
                         (old, "soft_delete", b, undo, now))
 
         # ④ 原子换名（同一目录内 rename 是原子的），⑤ 再提交事务
+        #    换名前最后一刻再验一次源：这是从读入到覆盖之间唯一剩下的窗口。
+        if _source_changed():
+            con.rollback()
+            con.close()
+            if os.path.exists(staged):
+                os.unlink(staged)
+            if os.path.exists(jpath):
+                os.unlink(jpath)
+            _safe_print(t("apply.source_changed", records=args.records), file=sys.stderr)
+            return 2
         os.replace(staged, args.records)
         _sync_directory(os.path.dirname(os.path.abspath(args.records)))
         if _fault() == "after_replace":
@@ -605,6 +671,12 @@ def cmd_apply(args):
     _safe_print(t("apply.audit", db=args.db, bak=bak))
     _safe_print(t("apply.undo", records=args.records, db=args.db, batch=batch))
     return 0
+
+
+def _read_bytes(path):
+    """读整个文件（二进制）。收口所有 open().read()：selfcheck 反复跑，漏句柄会积累。"""
+    with open(path, "rb") as f:
+        return f.read()
 
 
 def _sha256_bytes(data):
@@ -654,7 +726,8 @@ def cmd_recover(args):
             return 0
         _safe_print(t("rec.legacy", batch=j["batch"]))
     else:
-        now_sha = _sha256_bytes(open(args.records, "rb").read())
+        with open(args.records, "rb") as f:
+            now_sha = _sha256_bytes(f.read())
         if now_sha == post:
             touched = j["merges"]
         elif now_sha == pre:
@@ -876,7 +949,11 @@ def cmd_selfcheck(args):
 
     for name, fn in SEATS.items():
         fp = os.path.join(DATA, "recorded", fn)
-        got = parse_verdicts(open(fp, encoding="utf-8").read(), ids) if os.path.exists(fp) else {}
+        if os.path.exists(fp):
+            with open(fp, encoding="utf-8") as f:
+                got = parse_verdicts(f.read(), ids)
+        else:
+            got = {}
         can = [c for c in cases if c["type"].startswith("CANARY")]
         passed = [c for c in can if got.get(c["id"]) == c["exp"]]
         line(len(can) > 0 and len(passed) == len(can),
@@ -954,6 +1031,29 @@ def cmd_selfcheck(args):
                    for x in open(recs, encoding="utf-8"))
         line(kept, t("sc.passthrough", n=len(sample)))
 
+        # 5b 合并链：同一批里 keeper 自己也可能是别的组的 drop。
+        #    断言「每条 merged_into 都落在仍活着的条目上」——指针落在已删除记录上，
+        #    按 merged_into 追正文的人走两步就断（2026-12-01 补，见 test_cli 同名用例）。
+        chain_recs = os.path.join(d, "chain.jsonl")
+        with open(chain_recs, "w", encoding="utf-8") as f:
+            for r in ({"id": "ca", "text": "项目周报必须在每周五下午五点之前提交给直属主管审阅"},
+                      {"id": "cb", "text": "项目周报必须在每周五下午五点之前提交给直属主管"},
+                      {"id": "cc", "text": "项目周报必须在每周五下午五点之前提交"}):
+                f.write(json.dumps(r, ensure_ascii=False) + "\n")
+        chain_dec = os.path.join(d, "chain-dec.jsonl")
+        with open(chain_dec, "w", encoding="utf-8") as f:
+            for g, (k, dr) in enumerate((("ca", "cb"), ("cb", "cc")), 1):
+                f.write(json.dumps({"group": f"C{g:02d}", "keeper": k, "drop": dr,
+                                    "score": 0.9, "verdict": "并"}, ensure_ascii=False) + "\n")
+        with contextlib.redirect_stdout(log):
+            rc_chain = cmd_apply(argparse.Namespace(records=chain_recs, decisions=chain_dec,
+                                                    db=db, batch="selfcheck-chain"))
+        chain = {json.loads(x)["id"]: json.loads(x) for x in open(chain_recs, encoding="utf-8")}
+        dangling = [rid for rid, r in chain.items()
+                    if r.get("merged_into") and chain.get(r["merged_into"], {}).get("is_deleted")]
+        line(rc_chain == 0 and not dangling,
+             t("sc.chain", n=len(chain), bad=len(dangling)))
+
         # 6 崩溃点 A：文件已换名、库刚回滚（最常见的撕裂）
         crash = os.path.join(d, "crash.jsonl")
         open(crash, "w", encoding="utf-8").write(
@@ -979,7 +1079,8 @@ def cmd_selfcheck(args):
         rows = con.execute("SELECT COUNT(*) FROM audit_merge").fetchone()[0]
         con.close()
         line(rows == len(exc), t("sc.recover", n=rows, total=len(exc)))
-        before_fault = open(crash, "rb").read()
+        with open(crash, "rb") as f:
+            before_fault = f.read()
         os.environ["SOMNIANS_FAULT"] = "rollback_before_commit"
         try:
             with contextlib.redirect_stdout(log), contextlib.redirect_stderr(log):
@@ -987,7 +1088,8 @@ def cmd_selfcheck(args):
                     argparse.Namespace(records=crash, db=db2, batch="crashA"))
         finally:
             os.environ.pop("SOMNIANS_FAULT", None)
-        fault_file_unchanged = open(crash, "rb").read() == before_fault
+        with open(crash, "rb") as f:
+            fault_file_unchanged = f.read() == before_fault
         con = _db(db2)
         fault_merges = con.execute(
             "SELECT COUNT(*) FROM audit_merge WHERE batch='crashA'").fetchone()[0]
@@ -1014,7 +1116,8 @@ def cmd_selfcheck(args):
         con.close()
         line(rc_rb2 == 4 and not any(st.values()) and left2 == 0,
              t("sc.crashA_end"))
-        after_rollback = open(crash, "rb").read()
+        with open(crash, "rb") as f:
+            after_rollback = f.read()
         with contextlib.redirect_stdout(log):
             rc_rb_repeat = cmd_rollback(
                 argparse.Namespace(records=crash, db=db2, batch="crashA"))
@@ -1024,7 +1127,7 @@ def cmd_selfcheck(args):
         ).fetchone()[0]
         con.close()
         line(fault_ok and rc_rb2 == 4 and rc_rb_repeat == 0
-             and open(crash, "rb").read() == after_rollback
+             and _read_bytes(crash) == after_rollback
              and rollback_rows == len(exc) and repeated_rows == rollback_rows,
              t("sc.rollback_atomic"))
 

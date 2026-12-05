@@ -55,6 +55,9 @@ python3 scripts/make_bench.py --n 400 > /tmp/b.jsonl && ./somnians scan --in /tm
 ```
 
 - A criterion change must come with its `selfcheck` case, or it did not happen (let the case go red first, then green).
+- Added a guard? Run `python3 scripts/mutation_check.py`: it deletes the guard and checks that something goes red.
+  All-green only proves the assertions ran, not that they defend the mechanism — on 2026-12-01 an idempotency
+  guard had been dead for three months while the regression stayed green.
 - New subcommand: verb name, one line in `--help`, and the README's seven-subcommand section plus the file tree in the same commit.
 - New dependency: this repo is zero-dependency by default; adding one means explaining why the standard library is not enough.
 - Copy changes: change the tone only, never numbers or thresholds, and update the Chinese side in the same commit.

@@ -9,10 +9,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
+# 走仓库自带的零安装入口（./somnians），不走 `-m somnians.cli`。
+# `-m` 要求包已 pip install；源码检出里直接跑会 ModuleNotFoundError，
+# 而 CONTRIBUTING「提交前」写的正是零安装口径。两边必须同一条路（2026-12-01 修）。
+ENTRY = ROOT / "somnians"
+
 
 def scan(records, output, exact):
     command = [
-        sys.executable, "-m", "somnians.cli", "scan",
+        sys.executable, str(ENTRY), "scan",
         "--in", str(records), "--out", str(output),
     ]
     if exact:
