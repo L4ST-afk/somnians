@@ -4,7 +4,7 @@
 
 ## 未发布 · 可选加速层（2026-11-27）
 
-> 依据：航卡 github-mirror-skills-refit-p1 的同构调研与优雅降级优化（2026-11-27）。
+> 依据：一张卡的同构调研与优雅降级优化（2026-11-27）。
 
 - **缺口**：本工具核心零依赖，JSONL 逐行解析一律走 `json.loads`，没有可选加速层。
 - **新增 `src/somnians/accel.py`**：按固定顺序试 `orjson` → `ujson`，拿到 `loads` 即启用；都不在就留在标准库，`describe()` 记一行「缺 orjson/ujson」，⛔ 不打印、不警告、不改退出码。

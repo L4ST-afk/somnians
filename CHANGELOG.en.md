@@ -4,7 +4,7 @@
 
 ## Unreleased · Optional acceleration layer (2026-11-27)
 
-> Basis: voyage card github-mirror-skills-refit-p1 — structural-analogy survey and graceful-degradation refit (2026-11-27).
+> Basis: one task card's — structural-analogy survey and graceful-degradation refit (2026-11-27).
 
 - **Gap**: the tool is zero-dependency at its core, and every JSONL line went through `json.loads`. There was no optional acceleration layer at all.
 - **New `src/somnians/accel.py`**: tries `orjson` then `ujson` in a fixed order and uses whichever exposes `loads`; with neither present it stays on the standard library and `describe()` records "missing orjson/ujson" — no printing, no warning, no change to the exit code.
